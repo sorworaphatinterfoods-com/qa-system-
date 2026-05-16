@@ -1,0 +1,88 @@
+name = "smart-factory-platform"
+main = "src/worker.js"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Environment configuration
+env = {
+  production = { name = "smart-factory-prod" },
+  staging = { name = "smart-factory-staging" }
+}
+
+# D1 Database binding
+[[d1_databases]]
+binding = "DB"
+database_name = "smart-factory"
+database_id = "smart-factory-db"
+
+# KV Namespaces for master data
+[[kv_namespaces]]
+binding = "MASTER_DATA"
+id = "smart-factory-master-data"
+
+[[kv_namespaces]]
+binding = "SESSION"
+id = "smart-factory-sessions"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "smart-factory-cache"
+
+# R2 Bucket for file storage
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "smart-factory-documents"
+
+# Analytics Engine binding
+[analytics]
+enabled = true
+
+# Tail bindings for real-time logging
+[[tail_consumers]]
+service = "smart-factory-analytics"
+
+# Environment variables
+[env.production.vars]
+ENVIRONMENT = "production"
+LOG_LEVEL = "info"
+API_VERSION = "v1"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+LOG_LEVEL = "debug"
+API_VERSION = "v1"
+
+# Build configuration
+[build]
+command = "npm install && npm run build"
+cwd = "."
+
+# Routes configuration
+[[routes]]
+pattern = "api.example.com/*"
+zone_name = "example.com"
+
+# Observability
+[observability]
+enabled = true
+
+# Limits
+[limits]
+cpu_ms = 30000
+
+# Queues (for async tasks)
+[[queues.producers]]
+binding = "QUALITY_QUEUE"
+
+[[queues.consumers]]
+queue = "quality-checks"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+
+[[queues.consumers]]
+queue = "ccp-alerts"
+max_batch_size = 5
+max_batch_timeout = 10
+max_retries = 5
+dead_letter_queue = "ccp-alerts-dlq"
