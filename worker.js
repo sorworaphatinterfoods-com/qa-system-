@@ -9,14 +9,17 @@ const app = new Hono()
 app.use('*', logger())
 app.use('*', cors())
 
-// Type definitions for bindings
+// Type definitions for bindings.
+// NOTE: these names match the bindings configured on the deployed
+// `smart-qa-api` Worker. A single KV namespace (KV_SESSIONS) backs
+// sessions, caching and master data, separated by key prefixes.
 interface Env {
   DB: D1Database
-  MASTER_DATA: KVNamespace
-  SESSION: KVNamespace
-  CACHE: KVNamespace
-  BUCKET: R2Bucket
-  ANALYTICS: AnalyticsEngineDataset
+  KV_SESSIONS: KVNamespace
+  R2_DOCS: R2Bucket
+  R2_PHOTOS: R2Bucket
+  ANALYTICS?: AnalyticsEngineDataset
+  ENVIRONMENT?: string
 }
 
 const API_VERSION = '1.1.0'
@@ -132,6 +135,13 @@ const ENDPOINTS = [
   // Master data (KV)
   { group: 'Master Data', method: 'GET', path: '/api/v1/master-data/:type', summary: 'Read cached master data' },
   { group: 'Master Data', method: 'PUT', path: '/api/v1/master-data/:type', summary: 'Write cached master data' },
+
+  // Storage (R2)
+  { group: 'Storage', method: 'GET', path: '/api/v1/documents', summary: 'List stored documents' },
+  { group: 'Storage', method: 'POST', path: '/api/v1/documents', summary: 'Upload a document (multipart field: file)' },
+  { group: 'Storage', method: 'GET', path: '/api/v1/documents/:key', summary: 'Download a document by key' },
+  { group: 'Storage', method: 'POST', path: '/api/v1/photos', summary: 'Upload a photo (multipart field: file)' },
+  { group: 'Storage', method: 'GET', path: '/api/v1/photos/:key', summary: 'Fetch a photo by key' },
 
   // Analytics & AI
   { group: 'Analytics & AI', method: 'GET', path: '/api/v1/analytics/summary', summary: 'High level counts' },
@@ -461,8 +471,8 @@ app.get('/api/v1/ccp/master', async (c) => {
   const env = c.env as Env
 
   try {
-    // Try to get from cache first
-    const cached = await env.CACHE.get('ccp:master')
+    // Try to get from cache first (KV_SESSIONS, 'ccp:' prefix)
+    const cached = await env.KV_SESSIONS.get('ccp:master')
     if (cached) return c.json(JSON.parse(cached))
 
     const ccps = await env.DB
@@ -475,7 +485,7 @@ app.get('/api/v1/ccp/master', async (c) => {
       .all()
 
     // Cache for 5 minutes
-    await env.CACHE.put('ccp:master', JSON.stringify(ccps), { expirationTtl: 300 })
+    await env.KV_SESSIONS.put('ccp:master', JSON.stringify(ccps), { expirationTtl: 300 })
 
     return c.json(ccps)
   } catch (error) {
@@ -1113,6 +1123,61 @@ app.post('/api/v1/audits/:id/findings', handle(async (c) => {
 }, 400))
 
 // ============================================
+// DOCUMENT & PHOTO STORAGE (R2)
+// ============================================
+
+// Store a multipart-uploaded file (form field `file`) in an R2 bucket.
+async function uploadToBucket(c, bucket, prefix) {
+  const form = await c.req.parseBody()
+  const file = form['file']
+  if (!file || typeof file === 'string') {
+    return c.json({ error: 'Expected a multipart form field named "file"' }, 400)
+  }
+
+  const safeName = (file.name || 'file').replace(/[^A-Za-z0-9._-]/g, '_')
+  const key = `${prefix}/${crypto.randomUUID()}-${safeName}`
+
+  await bucket.put(key, await file.arrayBuffer(), {
+    httpMetadata: { contentType: file.type || 'application/octet-stream' }
+  })
+
+  return c.json({ key, name: safeName, size: file.size, content_type: file.type }, 201)
+}
+
+// Stream an object back from an R2 bucket with its stored metadata.
+async function serveFromBucket(c, bucket, key) {
+  const obj = await bucket.get(key)
+  if (!obj) return c.json({ error: 'Not found' }, 404)
+
+  const headers = new Headers()
+  obj.writeHttpMetadata(headers)
+  headers.set('etag', obj.httpEtag)
+  return new Response(obj.body, { headers })
+}
+
+app.get('/api/v1/documents', handle(async (c) => {
+  const env = c.env as Env
+  const list = await env.R2_DOCS.list({ limit: 100 })
+  return c.json(list.objects.map((o) => ({ key: o.key, size: o.size, uploaded: o.uploaded })))
+}))
+
+app.post('/api/v1/documents', handle(async (c) => {
+  return uploadToBucket(c, (c.env as Env).R2_DOCS, 'docs')
+}, 400))
+
+app.get('/api/v1/documents/:key{.+}', handle(async (c) => {
+  return serveFromBucket(c, (c.env as Env).R2_DOCS, c.req.param('key'))
+}))
+
+app.post('/api/v1/photos', handle(async (c) => {
+  return uploadToBucket(c, (c.env as Env).R2_PHOTOS, 'photos')
+}, 400))
+
+app.get('/api/v1/photos/:key{.+}', handle(async (c) => {
+  return serveFromBucket(c, (c.env as Env).R2_PHOTOS, c.req.param('key'))
+}))
+
+// ============================================
 // MASTER DATA ENDPOINTS (KV Storage)
 // ============================================
 
@@ -1121,7 +1186,7 @@ app.get('/api/v1/master-data/:type', async (c) => {
   const type = c.req.param('type')
 
   try {
-    const data = await env.MASTER_DATA.get(`master:${type}`)
+    const data = await env.KV_SESSIONS.get(`master:${type}`)
 
     if (!data) {
       return c.json({ error: 'Not found' }, 404)
@@ -1139,7 +1204,7 @@ app.put('/api/v1/master-data/:type', async (c) => {
   const body = await c.req.json()
 
   try {
-    await env.MASTER_DATA.put(
+    await env.KV_SESSIONS.put(
       `master:${type}`,
       JSON.stringify(body),
       { expirationTtl: 86400 * 30 } // 30 days

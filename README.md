@@ -27,6 +27,12 @@ A complete **AI-Driven Smart Factory Platform** for meat processing with HACCP c
 - **New CRUD modules** filling the gaps the schema already supported:
   Suppliers, Raw Materials, Finished Goods (+ allergen matrix), Allergens,
   Processes & Parameters, Tools & Calibration, and Audits & Findings.
+- **R2 file storage** — upload/list/download documents (`/api/v1/documents`,
+  bucket `R2_DOCS`) and photos (`/api/v1/photos`, bucket `R2_PHOTOS`).
+- **Binding alignment** — `wrangler.toml` and the Worker now use the bindings
+  that actually exist on the deployed `smart-qa-api` Worker (`DB`, `KV_SESSIONS`,
+  `R2_DOCS`, `R2_PHOTOS`). The single KV namespace backs sessions, caching
+  (`ccp:` keys) and master data (`master:` keys) via key prefixes.
 - **Smarter analytics & AI:**
   - `GET /api/v1/analytics/dashboard` — one-call KPI dashboard with a composite *factory health score*.
   - `GET /api/v1/analytics/trends` — daily inspection pass-rate trend.

@@ -1,88 +1,45 @@
-name = "smart-factory-platform"
+name = "smart-qa-api"
 main = "worker.js"
 compatibility_date = "2024-01-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Environment configuration
-env = {
-  production = { name = "smart-factory-prod" },
-  staging = { name = "smart-factory-staging" }
-}
+# ------------------------------------------------------------------
+# The bindings below mirror the bindings configured on the deployed
+# `smart-qa-api` Worker (Cloudflare dashboard > Workers & Pages >
+# smart-qa-api > Settings > Bindings).
+#
+# If you deploy from the CLI with `wrangler deploy`, replace the
+# `*_id` placeholders with the real IDs from the dashboard. If you
+# manage bindings entirely in the dashboard, these blocks simply
+# document the expected topology.
+# ------------------------------------------------------------------
 
-# D1 Database binding
+# D1 Database
 [[d1_databases]]
 binding = "DB"
-database_name = "smart-factory"
-database_id = "smart-factory-db"
+database_name = "smart-qa-db"
+database_id = "<your-d1-database-id>"
 
-# KV Namespaces for master data
+# KV namespace — backs sessions, response caching ("ccp:" keys) and
+# master data ("master:" keys), separated by key prefix.
 [[kv_namespaces]]
-binding = "MASTER_DATA"
-id = "smart-factory-master-data"
+binding = "KV_SESSIONS"
+id = "<your-kv-namespace-id>"
 
-[[kv_namespaces]]
-binding = "SESSION"
-id = "smart-factory-sessions"
-
-[[kv_namespaces]]
-binding = "CACHE"
-id = "smart-factory-cache"
-
-# R2 Bucket for file storage
+# R2 buckets
 [[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "smart-factory-documents"
+binding = "R2_DOCS"
+bucket_name = "smart-qa-docs"
 
-# Analytics Engine binding
-[analytics]
-enabled = true
-
-# Tail bindings for real-time logging
-[[tail_consumers]]
-service = "smart-factory-analytics"
-
-# Environment variables
-[env.production.vars]
-ENVIRONMENT = "production"
-LOG_LEVEL = "info"
-API_VERSION = "v1"
-
-[env.staging.vars]
-ENVIRONMENT = "staging"
-LOG_LEVEL = "debug"
-API_VERSION = "v1"
-
-# Build configuration
-[build]
-command = "npm install && npm run build"
-cwd = "."
-
-# Routes configuration
-[[routes]]
-pattern = "api.example.com/*"
-zone_name = "example.com"
+[[r2_buckets]]
+binding = "R2_PHOTOS"
+bucket_name = "smart-qa-photos"
 
 # Observability
 [observability]
 enabled = true
 
-# Limits
-[limits]
-cpu_ms = 30000
-
-# Queues (for async tasks)
-[[queues.producers]]
-binding = "QUALITY_QUEUE"
-
-[[queues.consumers]]
-queue = "quality-checks"
-max_batch_size = 10
-max_batch_timeout = 30
-max_retries = 3
-
-[[queues.consumers]]
-queue = "ccp-alerts"
-max_batch_size = 5
-max_batch_timeout = 10
-max_retries = 5
-dead_letter_queue = "ccp-alerts-dlq"
+# Environment variables
+[vars]
+ENVIRONMENT = "production"
+API_VERSION = "v1"
