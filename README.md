@@ -15,6 +15,25 @@ A complete **AI-Driven Smart Factory Platform** for meat processing with HACCP c
 - **🚀 5-Minute Setup:** [QUICKSTART.md](QUICKSTART.md)
 - **📖 Full Deployment Guide:** [CLOUDFLARE_DEPLOYMENT.md](CLOUDFLARE_DEPLOYMENT.md)
 - **📋 Integration Summary:** [CLOUDFLARE_INTEGRATION_SUMMARY.md](CLOUDFLARE_INTEGRATION_SUMMARY.md)
+- **📘 Live API Docs:** `/docs` (Swagger UI) · `/openapi.json` · `/api` (JSON index) · `/` (landing page)
+
+---
+
+## 🆕 What's New in v1.1.0
+
+- **Self-documenting API** — a landing page at `/`, interactive Swagger UI at `/docs`,
+  an auto-generated `/openapi.json` spec, and a machine-readable `/api` index. All three
+  are generated from a single endpoint registry, so they never drift out of sync.
+- **New CRUD modules** filling the gaps the schema already supported:
+  Suppliers, Raw Materials, Finished Goods (+ allergen matrix), Allergens,
+  Processes & Parameters, Tools & Calibration, and Audits & Findings.
+- **Smarter analytics & AI:**
+  - `GET /api/v1/analytics/dashboard` — one-call KPI dashboard with a composite *factory health score*.
+  - `GET /api/v1/analytics/trends` — daily inspection pass-rate trend.
+  - `POST /api/v1/ai/predict-quality` — now folds in the batch's historical failure rate plus
+    metal-detection and pH checks (still works on parameters alone if the DB is unavailable).
+  - `GET /api/v1/ai/anomaly/:parameterId` — z-score anomaly detection on a parameter's history.
+  - `GET /api/v1/ai/supplier-risk` — supplier risk ranking from linked complaints & failed inspections.
 
 ---
 
@@ -588,8 +607,8 @@ bash scripts/deploy-cloudflare.sh
 
 ---
 
-**Version:** 1.0.0  
-**Last Updated:** January 2024  
+**Version:** 1.1.0  
+**Last Updated:** June 2026  
 **Status:** ✅ Production Ready
 
 🏭 **The Future of Smart Manufacturing is Here** 🏭

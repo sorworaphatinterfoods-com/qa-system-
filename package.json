@@ -9,7 +9,7 @@
     "worker:dev": "wrangler dev",
     "worker:deploy": "wrangler publish",
     "worker:build": "npm run build && wrangler publish",
-    "db:migrate": "wrangler d1 execute smart-factory --remote --file=./migrations/0001_init.sql",
+    "db:migrate": "wrangler d1 execute smart-factory --remote --file=./0001_init.sql",
     "db:query": "wrangler d1 shell smart-factory",
     "kv:list": "wrangler kv:key list",
     "r2:list": "wrangler r2 object list smart-factory-documents",
