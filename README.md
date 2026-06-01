@@ -139,29 +139,48 @@ A complete **AI-Driven Smart Factory Platform** for meat processing with HACCP c
 
 ### 1. Prerequisites
 ```bash
-# Install Node.js v18+
-node -v
-
-# Install Wrangler
-npm install -g wrangler
+node -v          # Node.js v18+
+npm install      # install deps (Wrangler comes as a dev dependency)
 ```
 
-### 2. Setup (5 minutes)
+### 2. Local development
 ```bash
-# Clone and configure
-cd smart-factory-platform
-cp .env.example .env
+# Apply the database schema to a local D1 instance
+npm run db:migrate:local
 
-# Edit .env with Cloudflare credentials
-nano .env
+# Terminal 1 — run the Worker API (http://localhost:8787)
+npm run worker:dev
 
-# Deploy everything automatically
-bash scripts/deploy-cloudflare.sh
+# Terminal 2 — run the React dev server (http://localhost:5173, proxies /api)
+npm run dev
 ```
 
-### 3. Access Your Platform
-- **API:** https://smart-factory.workers.dev
-- **App:** https://smart-factory-platform.pages.dev
+### 3. Create the first admin (one-time bootstrap)
+The very first user must be created via the bootstrap endpoint (it only works
+while the `users` table is empty), after which everything is behind JWT auth:
+```bash
+curl -X POST http://localhost:8787/api/v1/auth/bootstrap \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"change-me-8+chars","email":"you@factory.com"}'
+```
+Then sign in at the React app with those credentials.
+
+### 4. Deploy to Cloudflare
+```bash
+# 1. Create resources and paste the IDs into wrangler.toml
+wrangler d1 create smart-factory
+wrangler kv namespace create MASTER_DATA
+wrangler kv namespace create CACHE
+wrangler r2 bucket create smart-factory-documents
+
+# 2. Set production secrets
+wrangler secret put JWT_SECRET          # long random string
+wrangler secret put ALERT_WEBHOOK_URL   # optional: Slack/Discord/LINE webhook
+
+# 3. Migrate the remote DB and deploy (Worker serves the built SPA from ./dist)
+npm run db:migrate
+npm run deploy
+```
 
 ---
 
@@ -290,27 +309,57 @@ wrangler kv:key list                        # List KV data
 ## 📁 Project Structure
 
 ```
-smart-factory-platform/
+qa-system-/
 ├── src/
-│   ├── worker.js              # Hono backend (30+ endpoints)
-│   ├── App.jsx                # React app
-│   ├── pages/                 # Page components (4)
-│   ├── components/            # UI components (20+)
-│   ├── services/              # Business logic
-│   ├── hooks/                 # Custom hooks (15+)
-│   └── utils/                 # Helpers (30+)
-├── migrations/                # Database schemas
-├── scripts/                   # Deployment scripts
-├── wrangler.toml             # Worker config
-├── vite.config.js            # Frontend config
-├── tailwind.config.js        # Styling config
-├── package.json              # Dependencies
-├── .env.example              # Environment template
-└── Documentation/
-    ├── QUICKSTART.md
-    ├── CLOUDFLARE_DEPLOYMENT.md
-    └── CLOUDFLARE_INTEGRATION_SUMMARY.md
+│   ├── worker.js              # Hono backend API (auth, batches, QA, CCP alerts…)
+│   ├── main.jsx               # React entry point
+│   ├── App.jsx                # Routes
+│   ├── auth.jsx               # Auth context + role helpers
+│   ├── api.js                 # Fetch wrapper (JWT, error handling)
+│   ├── index.css              # Tailwind entry
+│   ├── components/
+│   │   └── Layout.jsx         # Sidebar + shell
+│   └── pages/                 # Login, Dashboard, Inspections, Alerts,
+│                              #   Traceability, Complaints
+├── migrations/
+│   ├── 0001_init.sql          # Core schema (25 tables, 4 views)
+│   └── 0002_auth_and_alerts.sql  # users + ccp_alert tables
+├── wrangler.toml              # Worker + bindings + static assets config
+├── vite.config.js             # Frontend build / dev proxy
+├── tailwind.config.js
+├── index.html
+├── .env.example               # JWT_SECRET / ALERT_WEBHOOK_URL template
+└── package.json
 ```
+
+## 🔐 Authentication & Roles
+
+All `/api/v1/*` routes require a JWT (8h expiry) except `auth/login`,
+`auth/bootstrap`, and `system/status`. Roles and write access:
+
+| Role     | Read | Create/Update | Manage users |
+|----------|:----:|:-------------:|:------------:|
+| admin    | ✅   | ✅            | ✅           |
+| manager  | ✅   | ✅            | –            |
+| qa       | ✅   | ✅            | –            |
+| auditor  | ✅   | –             | –            |
+| viewer   | ✅   | –             | –            |
+
+Passwords are hashed with PBKDF2 (SHA-256, 100k iterations, per-user salt) via
+the Web Crypto API.
+
+## 🚨 CCP Deviation Alerts
+
+Whenever a QA inspection is recorded against a parameter that maps to a Critical
+Control Point, the API checks the result against the CCP limits. A breach
+automatically:
+1. Records a row in `ccp_alert` (with deviation type and severity), and
+2. POSTs a notification to `ALERT_WEBHOOK_URL` if configured (the JSON body
+   includes `text`/`content`/`message` so it works with Slack, Discord, LINE,
+   Telegram, or any generic webhook).
+
+Alerts are managed at `GET /api/v1/alerts` and acknowledged/resolved via
+`PUT /api/v1/alerts/:id`.
 
 ---
 

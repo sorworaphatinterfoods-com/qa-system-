@@ -1,88 +1,53 @@
 name = "smart-factory-platform"
 main = "src/worker.js"
-compatibility_date = "2024-01-01"
+compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
-# Environment configuration
-env = {
-  production = { name = "smart-factory-prod" },
-  staging = { name = "smart-factory-staging" }
-}
+# Serve the built React SPA (vite -> ./dist) as static assets. Requests that
+# don't match a static file fall through to the Worker (the /api/* routes).
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
 
-# D1 Database binding
+# Default (development) vars. For production set JWT_SECRET and
+# ALERT_WEBHOOK_URL as secrets:  wrangler secret put JWT_SECRET
+[vars]
+ENVIRONMENT = "development"
+API_VERSION = "v1"
+
+# D1 Database binding.
+# Create with: wrangler d1 create smart-factory  (then paste the id below)
 [[d1_databases]]
 binding = "DB"
 database_name = "smart-factory"
-database_id = "smart-factory-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
-# KV Namespaces for master data
+# KV Namespaces. Create with: wrangler kv namespace create MASTER_DATA (etc.)
 [[kv_namespaces]]
 binding = "MASTER_DATA"
-id = "smart-factory-master-data"
-
-[[kv_namespaces]]
-binding = "SESSION"
-id = "smart-factory-sessions"
+id = "REPLACE_WITH_KV_ID"
 
 [[kv_namespaces]]
 binding = "CACHE"
-id = "smart-factory-cache"
+id = "REPLACE_WITH_KV_ID"
 
-# R2 Bucket for file storage
+# R2 Bucket for document storage.
+# Create with: wrangler r2 bucket create smart-factory-documents
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "smart-factory-documents"
 
-# Analytics Engine binding
-[analytics]
-enabled = true
+# Analytics Engine (optional — the Worker degrades gracefully if absent).
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "smart_factory_inspections"
 
-# Tail bindings for real-time logging
-[[tail_consumers]]
-service = "smart-factory-analytics"
-
-# Environment variables
-[env.production.vars]
-ENVIRONMENT = "production"
-LOG_LEVEL = "info"
-API_VERSION = "v1"
-
-[env.staging.vars]
-ENVIRONMENT = "staging"
-LOG_LEVEL = "debug"
-API_VERSION = "v1"
-
-# Build configuration
-[build]
-command = "npm install && npm run build"
-cwd = "."
-
-# Routes configuration
-[[routes]]
-pattern = "api.example.com/*"
-zone_name = "example.com"
-
-# Observability
 [observability]
 enabled = true
 
-# Limits
-[limits]
-cpu_ms = 30000
+# --- Named environments -----------------------------------------------------
+[env.staging.vars]
+ENVIRONMENT = "staging"
 
-# Queues (for async tasks)
-[[queues.producers]]
-binding = "QUALITY_QUEUE"
-
-[[queues.consumers]]
-queue = "quality-checks"
-max_batch_size = 10
-max_batch_timeout = 30
-max_retries = 3
-
-[[queues.consumers]]
-queue = "ccp-alerts"
-max_batch_size = 5
-max_batch_timeout = 10
-max_retries = 5
-dead_letter_queue = "ccp-alerts-dlq"
+[env.production.vars]
+ENVIRONMENT = "production"
